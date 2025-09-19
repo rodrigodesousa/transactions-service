@@ -26,7 +26,10 @@ public class TransactionService {
     @Autowired
     private RestTemplate restTemplate;
 
-    public void createTransaction(TransactionDTO transactionDTO) throws Exception {
+    @Autowired
+    private NotificationService notificationService;
+
+    public Transaction createTransaction(TransactionDTO transactionDTO) throws Exception {
         var sender = userService.findUserById(transactionDTO.senderId());
         var receiver = userService.findUserById(transactionDTO.receiverId());
 
@@ -49,14 +52,20 @@ public class TransactionService {
         userService.saveUser(sender);
         userService.saveUser(receiver);
         transactionRepository.save(newTransaction);
+
+        notificationService.sendNotification(sender, "Voce enviou R$" + transactionDTO.value() + " para " + receiver.getEmail());
+
+        notificationService.sendNotification(receiver, "Voce recebeu R$" + transactionDTO.value() + " de " + sender.getEmail());
+
+        return newTransaction;
     }
 
     public boolean authorizeTransaction(User sender, BigDecimal value){
         ResponseEntity<Map> authorizationResponse = restTemplate.getForEntity("https://util.devi.tools/api/v2/authorize", Map.class);
 
         if(authorizationResponse.getStatusCode() == HttpStatus.OK){
-            String message = (String)authorizationResponse.getBody().get("message");
-            return "Autorizado".equals(message);
+            String message = (String)authorizationResponse.getBody().get("status");
+            return "success".equals(message);
         } else return false;
     }
 }
